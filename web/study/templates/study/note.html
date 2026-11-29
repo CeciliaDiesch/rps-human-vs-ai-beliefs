@@ -1,0 +1,11 @@
+{% extends "study/base.html" %}
+{% block content %}
+  <h1>Teil {{ pos }} beendet</h1>
+  <form method="post">
+    {% csrf_token %}
+    <p><label for="{{ form.text.id_for_label }}">Notiere in drei Stichpunkten, wie dir das Spiel vorgekommen ist.</label></p>
+    {{ form.text.errors }}
+    {{ form.text }}
+    <div><button type="submit">Weiter</button></div>
+  </form>
+{% endblock %}

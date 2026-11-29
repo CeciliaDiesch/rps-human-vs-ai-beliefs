@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Schere – Stein – Papier</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; font-size: 18px; line-height: 1.5; }
+    main { max-width: 640px; margin: 0 auto; }
+    button { font-size: 20px; padding: 10px 28px; margin-top: 16px; cursor: pointer; }
+    textarea { width: 100%; box-sizing: border-box; font: inherit; }
+    .errorlist { color: #b00020; list-style: none; padding: 0; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

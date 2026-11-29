@@ -7,4 +7,8 @@ urlpatterns = [
     path("play/", views.play, name="play"),
     path("play/round/", views.play_round, name="play_round"),
     path("play/feedback/", views.play_feedback, name="play_feedback"),
+    path("next/", views.next_page, name="next"),
+    path("intro/", views.intro, name="intro"),
+    path("note/", views.note, name="note"),
+
 ]

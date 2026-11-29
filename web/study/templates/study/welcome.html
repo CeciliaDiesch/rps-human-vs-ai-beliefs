@@ -1,0 +1,17 @@
+{% extends "study/base.html" %}
+{% block content %}
+  <h1>Willkommen!</h1>
+  <p>In dieser Studie spielst du Schere, Stein, Papier gegen drei Gegner, nacheinander in drei Teilen mit je 150 Runden.
+     Nach jedem Teil notierst du kurz, wie dir das Spiel vorgekommen ist. Am Ende folgen ein paar Fragen.</p>
+  <p>So läuft eine Runde: Nacheinander erscheinen die Wörter „Schere“, „Stein“, „Papier“, dabei läuft ein Zeitbalken ab.
+     Solange der Balken läuft, klickst du auf eine Geste; du darfst deine Wahl noch ändern. Es zählt die Geste, die beim Ablauf des Balkens gewählt ist.
+     Danach siehst du beide Gesten. Mit der Leertaste oder dem Knopf „Weiter“ startet die nächste Runde.</p>
+  <p>Die Teilnahme ist freiwillig, du kannst jederzeit aufhören. Es wird kein Name gespeichert; deine Daten bekommen nur ein automatisches Kürzel.</p>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.consent.errors }}
+    <label>{{ form.consent }} {{ form.consent.label }}</label>
+    <div><button type="submit">Weiter</button></div>
+  </form>
+{% endblock %}

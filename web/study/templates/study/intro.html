@@ -1,0 +1,9 @@
+{% extends "study/base.html" %}
+{% block content %}
+  <h1>Teil {{ pos }}</h1>
+  <p>Du spielst jetzt gegen {% if pos > 1 %}einen neuen Gegner, {% endif %}{% if label == "Mensch" %}einen Menschen{% else %}{{ label }}{% endif %}.</p>
+  <p>Versuche, so oft wie möglich zu gewinnen.</p>
+  <form action="{% url 'play' %}">
+    <button type="submit">Weiter</button>
+  </form>
+{% endblock %}

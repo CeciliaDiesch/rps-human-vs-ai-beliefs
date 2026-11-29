@@ -22,7 +22,7 @@
     .gesture.chosen { border-color: #1e6bd6; transform: scale(1.1); }
     .gesture.chosen::after { content: ""; position: absolute; inset: 0; background: rgba(30, 107, 214, 0.25); border-radius: 5px; }
     button:disabled { cursor: default; opacity: 0.5; }
-    #start, #next { font-size: 22px; padding: 12px 28px; margin: 8px; cursor: pointer; }
+    #start, #next, #continue { font-size: 22px; padding: 12px 28px; margin: 8px; cursor: pointer; }
     #next { visibility: hidden; }
   </style>
 </head>
@@ -64,6 +64,7 @@
       </div>
       <button id="next">Weiter</button>
     </div>
+    <button id="continue" hidden>Weiter</button>  <!-- shown after the last round, leads to the note -->
   {% else %}
     <p>Block beendet.</p>
   {% endif %}
@@ -210,6 +211,7 @@
         countdown.hidden = false;
         word.textContent = "Block beendet.";
         document.getElementById("choices").hidden = true;
+        document.getElementById("continue").hidden = false;
       } else {
         shownTrial += 1;
         timeouts = 0;
@@ -219,6 +221,7 @@
 
     buttons.forEach(b => b.addEventListener("click", () => click(Number(b.dataset.choice))));
     nextButton?.addEventListener("click", next);
+    document.getElementById("continue")?.addEventListener("click", () => location.href = "{% url 'next' %}");
     document.addEventListener("keydown", e => {
       if (e.code !== "Space") return;
       e.preventDefault();  // space must not press the focused button again
