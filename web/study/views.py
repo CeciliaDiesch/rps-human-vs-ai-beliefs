@@ -1,6 +1,6 @@
 import json
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -8,9 +8,9 @@ import numpy as np
 
 from rps_beliefs.bots import markov_bot_move, markov_table, outcome
 from rps_beliefs.study import BLOCK_INFO, BLOCK_ORDER, load_bot_lists, next_participant, next_step
-from .forms import BlockQuestionnaireForm, ConsentForm, FinalQuestionnaireForm, NoteForm
+from .forms import BlockQuestionnaireForm, ConsentForm, FavoriteForm, FinalQuestionnaireForm, NoteForm
 
-from .models import BlockQuestionnaire, FinalQuestionnaire, Note, Participant, Trial
+from .models import BlockQuestionnaire, FavoriteQuestionnaire, FinalQuestionnaire, Note, Participant, Trial
 
 LISTS = load_bot_lists()
 N_TRIALS = 150
@@ -119,7 +119,7 @@ def play_feedback(request: HttpRequest) -> JsonResponse:
 
 
 def current_step(p: Participant) -> tuple[str, int | None]:
-    """Return the participant's next step, derived from the saved trials, notes and questionnaires.
+    """Return the participant's next step, derived from the saved trials, notes, questionnaires and favorite answers.
 
     Same return value as next_step: (step, pos) with pos the block position 1-3 or None.
     """
@@ -127,8 +127,9 @@ def current_step(p: Participant) -> tuple[str, int | None]:
     n_trials = {block: Trial.objects.filter(participant=p, block=block).count() for block in order}
     notes = set(Note.objects.filter(participant=p).values_list("block_pos", flat=True))
     questionnaires = set(BlockQuestionnaire.objects.filter(participant=p).values_list("block", flat=True))
+    favorites = set(FavoriteQuestionnaire.objects.filter(participant=p).values_list("block", flat=True))
     final_done = FinalQuestionnaire.objects.filter(participant=p).exists()
-    return next_step(order, n_trials, notes, questionnaires, final_done, N_TRIALS)
+    return next_step(order, n_trials, notes, questionnaires, favorites, final_done, N_TRIALS)
 
 
 def next_page(request: HttpRequest) -> HttpResponse:
@@ -191,6 +192,29 @@ def questionnaire(request: HttpRequest) -> HttpResponse:
         answers.save()
         return redirect("next")
     return render(request, "study/questionnaire.html", {"form": form, "pos": pos})
+
+
+def favorite(request: HttpRequest) -> HttpResponse:
+    """Show the questions about the opponent's favorite gesture for all three blocks and save the answers.
+
+    One form per block in the order played, told apart by the prefix 1-3. The answers are saved only if all three forms are valid.
+    """
+    p = get_object_or_404(Participant, id=request.session.get("participant_id"))
+    step, pos = current_step(p)
+    if step != "favorite":
+        return redirect("next")
+    order = BLOCK_ORDER[p.variant]
+    part_forms = [FavoriteForm(request.POST or None, prefix=str(part)) for part in range(1, 4)]
+    valid = [form.is_valid() for form in part_forms]
+    if all(valid):
+        with transaction.atomic():
+            for part, form in enumerate(part_forms, start=1):
+                answers = form.save(commit=False)
+                answers.participant = p
+                answers.block = order[part - 1]
+                answers.save()
+        return redirect("next")
+    return render(request, "study/favorite.html", {"part_forms": part_forms})
 
 
 def final(request: HttpRequest) -> HttpResponse:

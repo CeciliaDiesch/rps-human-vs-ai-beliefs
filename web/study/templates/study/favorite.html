@@ -1,0 +1,36 @@
+{% extends "study/base.html" %}
+{% block content %}
+  <h1>Bevorzugte Geste</h1>
+  <p>Manche Gegner bevorzugen eine bestimmte Geste und wechseln diese bevorzugte Geste ab und zu. Bitte beantworte die folgenden Fragen für jeden Teil.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% for form in part_forms %}
+      <h2>Teil {{ forloop.counter }}</h2>
+      {% for field in form %}
+        <p><strong>{{ field.label }}</strong></p>
+        {{ field.errors }}
+        <div class="radio-row">{{ field }}</div>
+      {% endfor %}
+    {% endfor %}
+    <div><button type="submit">Weiter</button></div>
+  </form>
+  <script>
+    // The number of switches can only be chosen while "ja" is selected; otherwise it is cleared and grayed out.
+    // The parts "1", "2", "3" are the form prefixes set in the view favorite.
+    for (const part of ["1", "2", "3"]) {
+      const favorites = document.querySelectorAll(`input[name="${part}-favorite"]`);
+      const switches = document.querySelectorAll(`input[name="${part}-favorite_switches"]`);
+      const update = () => {
+        const checked = document.querySelector(`input[name="${part}-favorite"]:checked`);
+        const isYes = checked !== null && checked.value === "yes";
+        for (const s of switches) {
+          s.disabled = !isYes;
+          if (!isYes) s.checked = false;
+          s.parentElement.style.opacity = isYes ? 1 : 0.4;
+        }
+      };
+      for (const f of favorites) f.addEventListener("change", update);
+      update();
+    }
+  </script>
+{% endblock %}

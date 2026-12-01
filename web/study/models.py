@@ -74,7 +74,6 @@ class BlockQuestionnaire(models.Model):
     opponent_guess = models.TextField(blank=True)
     responsiveness = models.IntegerField(choices=[(i, str(i)) for i in range(1, 6)])
     noticed = models.TextField(blank=True)
-    change_freq = models.CharField(max_length=10, choices=[("never", "nie"), ("1-2", "1–2-mal"), ("3-5", "3–5-mal"), ("6-10", "6–10-mal"), ("always", "ständig")])
     after_loss = models.BooleanField(default=False)
     after_losses = models.BooleanField(default=False)
     opponent_changed = models.BooleanField(default=False)
@@ -90,6 +89,23 @@ class BlockQuestionnaire(models.Model):
 
     def __str__(self) -> str:
         return f"{self.participant.code} block {self.block}"
+
+
+class FavoriteQuestionnaire(models.Model):
+    """Answers about the opponent's favorite gesture in one block, asked after all block questionnaires.
+
+    favorite is "yes", "no" or "dont_know"; favorite_switches is the estimated number of switches and empty unless favorite is "yes".
+    """
+    participant = models.ForeignKey(Participant, on_delete=models.CASCADE)
+    block = models.CharField(max_length=1, choices=BLOCKS)
+    favorite = models.CharField(max_length=10, choices=[("yes", "ja"), ("no", "nein"), ("dont_know", "weiß nicht")])
+    favorite_switches = models.CharField(max_length=10, choices=[("never", "nie"), ("1-2", "1–2-mal"), ("3-5", "3–5-mal"), ("6-10", "6–10-mal"), ("11-20", "11–20-mal"), ("20+", "mehr als 20-mal")], blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["participant", "block"], name="unique_favorite_questionnaire")]
+
+    def __str__(self) -> str:
+        return f"{self.participant.code} favorite {self.block}"
 
 
 class FinalQuestionnaire(models.Model):

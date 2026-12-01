@@ -24,23 +24,27 @@ def load_bot_lists() -> dict:
 
 
 def next_step(order: list[str], n_trials: dict[str, int], notes: set[int],
-              questionnaires: set[str], final_done: bool, n: int) -> tuple[str, int | None]:
+              questionnaires: set[str], favorites: set[str], final_done: bool, n: int) -> tuple[str, int | None]:
     """Return the next step of a participant from what is already saved.
 
     order is the block order of the variant, n_trials the number of saved trials per block,
-    notes the block positions that have a note, questionnaires the blocks that have a questionnaire.
-    Returns (step, pos) with step "play", "note", "questionnaire", "final" or "debrief";
-    pos is the block position 1-3, None for "final" and "debrief".
+    notes the block positions that have a note, questionnaires the blocks that have a questionnaire,
+    favorites the blocks that have answers about the favorite gesture.
+    Returns (step, pos) with step "play", "note", "questionnaire", "favorite", "final" or "debrief";
+    pos is the block position 1-3, None for "favorite", "final" and "debrief".
     """
     for pos, block in enumerate(order, start=1):
-        n_saved = n_trials.get(block, 0)   # saved trials in this block, 0 if none saved yet
+        n_saved = n_trials.get(block, 0)
         if n_saved < n:
             return ("play", pos)
         if pos not in notes:
             return ("note", pos)
     for pos, block in enumerate(order, start=1):
-        if block not in questionnaires:   # questionnaire for this block missing
+        if block not in questionnaires:
             return ("questionnaire", pos)
-    if not final_done:                    # final questions missing
+    for block in order:
+        if block not in favorites:
+            return ("favorite", None)
+    if not final_done:
         return ("final", None)
     return ("debrief", None)

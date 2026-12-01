@@ -1,5 +1,5 @@
 from django import forms
-from .models import BlockQuestionnaire, FinalQuestionnaire, Note
+from .models import BlockQuestionnaire, FavoriteQuestionnaire, FinalQuestionnaire, Note
 
 
 class ConsentForm(forms.Form):
@@ -26,7 +26,7 @@ class NoteForm(forms.ModelForm):
 class BlockQuestionnaireForm(forms.ModelForm):
     """Questions about the opponent of one block, shown once per block at the end of the session.
 
-    opponent_guess, noticed and both ratings are required; the reasons for switching and reason_other are optional.
+    opponent_guess, noticed and the rating is required; the reasons for switching and reason_other are optional.
     """
 
     class Meta:
@@ -34,14 +34,12 @@ class BlockQuestionnaireForm(forms.ModelForm):
         exclude = ["participant", "block"]
         widgets = {
             "responsiveness": forms.RadioSelect(),
-            "change_freq": forms.RadioSelect(),
             "reason_other": forms.TextInput(),
         }
         labels = {
             "opponent_guess": "Gegen wen hast du gespielt?",
             "responsiveness": "Wie sehr hat dein Gegner auf dich reagiert? (1 = gar nicht, 5 = sehr stark)",
             "noticed": "Ist dir am Verhalten deines Gegners etwas aufgefallen? Wenn ja, was?",
-            "change_freq": "Hat sich das Verhalten deines Gegners im Lauf des Spiels verändert? Wenn ja, wie oft ungefähr?",
             "after_loss": "nach einer Niederlage",
             "after_losses": "nach mehreren Niederlagen hintereinander",
             "opponent_changed": "der Gegner schien anders zu spielen als vorher",
@@ -58,7 +56,37 @@ class BlockQuestionnaireForm(forms.ModelForm):
         self.fields["opponent_guess"].required = True
         self.fields["noticed"].required = True
         self.fields["responsiveness"].choices = BlockQuestionnaire._meta.get_field("responsiveness").choices
-        self.fields["change_freq"].choices = BlockQuestionnaire._meta.get_field("change_freq").choices
+
+
+class FavoriteForm(forms.ModelForm):
+    """Answers about the opponent's favorite gesture for one block.
+
+    favorite is required; favorite_switches is required if favorite is "yes" and must stay empty otherwise.
+    """
+
+    class Meta:
+        model = FavoriteQuestionnaire
+        fields = ["favorite", "favorite_switches"]
+        widgets = {"favorite": forms.RadioSelect(), "favorite_switches": forms.RadioSelect()}
+        labels = {
+            "favorite": "Hat dein Gegner in diesem Teil eine Zeit lang eine Geste bevorzugt?",
+            "favorite_switches": "Wenn ja: Wie oft hat er die bevorzugte Geste ungefähr gewechselt?",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["favorite"].choices = FavoriteQuestionnaire._meta.get_field("favorite").choices
+        self.fields["favorite_switches"].choices = FavoriteQuestionnaire._meta.get_field("favorite_switches").choices
+
+    def clean(self):
+        cleaned = super().clean()
+        favorite = cleaned.get("favorite")
+        switches = cleaned.get("favorite_switches")
+        if not switches and favorite == "yes":
+            self.add_error("favorite_switches", "Bitte gib an, wie oft er ungefähr gewechselt hat.")
+        if switches and favorite in ("no", "dont_know"):
+            self.add_error("favorite_switches", "Bitte nur ausfüllen, wenn du „ja“ gewählt hast.")
+        return cleaned
 
 
 class FinalQuestionnaireForm(forms.ModelForm):

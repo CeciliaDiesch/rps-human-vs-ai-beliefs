@@ -4,7 +4,7 @@ A small pilot project on **what makes people switch strategy** in a changing env
 
 Participants play rock-paper-scissors against an opponent with a hidden favorite gesture that changes at random times. A Bayesian observer model serves as the normative reference, and a softmax choice model will be fitted to the participants' choices.
 
-**Status:** simulation, model, fitting, switch analysis and the learning bot are implemented and tested in part. The web app (Django) is in progress: the game itself is playable against all three opponents; notes, questionnaires and data export are still missing. No participant data have been collected yet.
+**Status:** simulation, model, fitting, switch analysis and the learning bot are implemented and tested in part. The web app (Django) is in progress: the full session (consent, three blocks with notes, questionnaires, debriefing) runs locally; data export is still missing. No participant data have been collected yet.
 
 ## Experimental design (planned)
 
@@ -108,10 +108,12 @@ uv run pytest
 - B and C differ not only in the opponent's policy but also in the label ("AI 1" vs. "AI 2"). C always comes last, so practice or fatigue effects cannot be separated from the change of opponent.
 - With 150 rounds, the hazard rate *h* that a participant assumes can only be estimated moderately well, partly because *h* and β can compensate for each other.
 - The switch classification relative to the ideal observer only applies to blocks A and B, since the learning bot in C has no fixed *h*.
+- The questionnaire asks whether the participant noticed anything about the opponent's behavior, "for example a particular strategy". The word "strategy" makes clear that the opponent's play is meant, but it may suggest that the opponent plays deliberately, also in blocks A and B.
+- The estimated number of switches of the favorite gesture is asked only at the end of the session, after all three blocks, so it relies on memory (supported by the notes written after each block).
 
 ## Next steps
 
-- Finish the web app (notes after each block, questionnaires, data export)
+- Finish the web app (data export, local test with simulated data, hosting)
 - Run a pilot with a few participants
 - Compare the Bayesian model with alternatives (win-stay/lose-shift, Q-learning, a "reactive opponent" model, a Markov player), per block (planned after the pilot)
 
