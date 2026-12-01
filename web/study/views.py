@@ -8,7 +8,7 @@ import numpy as np
 
 from rps_beliefs.bots import markov_bot_move, markov_table, outcome
 from rps_beliefs.study import BLOCK_INFO, BLOCK_ORDER, load_bot_lists, next_participant, next_step
-from .forms import ConsentForm, NoteForm
+from .forms import BlockQuestionnaireForm, ConsentForm, FinalQuestionnaireForm, NoteForm
 
 from .models import BlockQuestionnaire, FinalQuestionnaire, Note, Participant, Trial
 
@@ -171,3 +171,47 @@ def note(request: HttpRequest) -> HttpResponse:
         new_note.save()
         return redirect("next")
     return render(request, "study/note.html", {"form": form, "pos": pos})
+
+
+def questionnaire(request: HttpRequest) -> HttpResponse:
+    """Show the questionnaire about one block and save the answers.
+
+    The blocks are asked in the order they were played; the page shows only the block position, not the opponent's name.
+    """
+    p = get_object_or_404(Participant, id=request.session.get("participant_id"))
+    step, pos = current_step(p)
+    if step != "questionnaire":
+        return redirect("next")
+    block = BLOCK_ORDER[p.variant][pos - 1]
+    form = BlockQuestionnaireForm(request.POST or None)
+    if form.is_valid():
+        answers = form.save(commit=False)
+        answers.participant = p
+        answers.block = block
+        answers.save()
+        return redirect("next")
+    return render(request, "study/questionnaire.html", {"form": form, "pos": pos})
+
+
+def final(request: HttpRequest) -> HttpResponse:
+    """Show the two final questions and save the answers."""
+    p = get_object_or_404(Participant, id=request.session.get("participant_id"))
+    step, pos = current_step(p)
+    if step != "final":
+        return redirect("next")
+    form = FinalQuestionnaireForm(request.POST or None)
+    if form.is_valid():
+        answers = form.save(commit=False)
+        answers.participant = p
+        answers.save()
+        return redirect("next")
+    return render(request, "study/final.html", {"form": form})
+
+
+def debrief(request: HttpRequest) -> HttpResponse:
+    """Show the debriefing page at the end of the session."""
+    p = get_object_or_404(Participant, id=request.session.get("participant_id"))
+    step, pos = current_step(p)
+    if step != "debrief":
+        return redirect("next")
+    return render(request, "study/debrief.html")

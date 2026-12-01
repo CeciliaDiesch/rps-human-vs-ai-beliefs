@@ -10,5 +10,8 @@ urlpatterns = [
     path("next/", views.next_page, name="next"),
     path("intro/", views.intro, name="intro"),
     path("note/", views.note, name="note"),
+    path("questionnaire/", views.questionnaire, name="questionnaire"),
+    path("final/", views.final, name="final"),
+    path("debrief/", views.debrief, name="debrief"),
 
 ]

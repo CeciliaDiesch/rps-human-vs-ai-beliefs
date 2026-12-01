@@ -1,0 +1,27 @@
+{% extends "study/base.html" %}
+{% block content %}
+  <h1>Teil {{ pos }}</h1>
+  <p>Die folgenden Fragen beziehen sich auf deinen Gegner in Teil {{ pos }}.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% for field in form %}
+      {% if field.name == "after_loss" %}
+        <p><strong>Warum hast du deine Geste gewechselt? Kreuze nur an, woran du dich erinnerst.</strong></p>
+      {% endif %}
+      {% if field.widget_type == "checkbox" %}
+        <div><label>{{ field }} {{ field.label }}</label></div>
+      {% elif field.name == "reason_other" %}
+        <div><label for="{{ field.id_for_label }}">{{ field.label }}</label> {{ field }}</div>
+      {% else %}
+        <p><strong><label for="{{ field.id_for_label }}">{{ field.label }}</label></strong></p>
+        {{ field.errors }}
+        {% if field.widget_type == "radio" %}
+          <div class="radio-row">{{ field }}</div>
+        {% else %}
+          {{ field }}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    <div><button type="submit">Weiter</button></div>
+  </form>
+{% endblock %}
