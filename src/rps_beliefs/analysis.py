@@ -1,6 +1,35 @@
+import csv
+from pathlib import Path
+
 import numpy as np
 
 from rps_beliefs.bots import outcome
+
+
+def load_trials(path: Path) -> dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]:
+    """Read the exported trials.csv into the gestures of each participant and block.
+
+    Returns a dict with keys (participant code, block) and values (choices, bot_moves), each with shape
+    (number of rounds,) and sorted by trial.
+    """
+    rows = {}
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = (row["participant"], row["block"])
+            if key not in rows:
+                rows[key] = []
+            rows[key].append((int(row["trial"]), int(row["choice"]), int(row["bot_move"])))
+
+    data = {}
+    for key in rows:
+        trials = sorted(rows[key])
+        choices = []
+        bot_moves = []
+        for trial, choice, bot_move in trials:
+            choices.append(choice)
+            bot_moves.append(bot_move)
+        data[key] = (np.array(choices), np.array(bot_moves))
+    return data
 
 
 def classify_switches(choices: np.ndarray, recs: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:

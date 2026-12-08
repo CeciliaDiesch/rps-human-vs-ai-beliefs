@@ -1,6 +1,6 @@
 import numpy as np
 
-from rps_beliefs.analysis import streak_lengths, switch_probs, switch_probs_streak
+from rps_beliefs.analysis import load_trials, streak_lengths, switch_probs, switch_probs_streak
 
 CHOICES = np.array([0, 0, 0, 2, 1, 0, 0, 0])
 BOT_MOVES = np.array([1, 1, 1, 1, 0, 0, 2, 2])
@@ -28,3 +28,17 @@ def test_switch_probs_nan_for_missing_outcome():
     choices = np.array([0, 2, 2, 2])
     bot_moves = np.array([2, 1, 1, 0])
     np.testing.assert_allclose(switch_probs(choices, bot_moves), [np.nan, 1/3, np.nan], equal_nan=True)
+
+
+def test_load_trials(tmp_path):
+    path = tmp_path / "trials.csv"
+    path.write_text("participant,block,trial,bot_favorite,choice,bot_move\n"
+                    "P01,A,1,2,2,0\n"
+                    "P01,A,0,2,0,2\n"
+                    "P01,C,0,,1,1\n", encoding="utf-8")
+    data = load_trials(path)
+    assert sorted(data) == [("P01", "A"), ("P01", "C")]
+    np.testing.assert_array_equal(data[("P01", "A")][0], [0, 2])
+    np.testing.assert_array_equal(data[("P01", "A")][1], [2, 0])
+    np.testing.assert_array_equal(data[("P01", "C")][0], [1])
+    np.testing.assert_array_equal(data[("P01", "C")][1], [1])

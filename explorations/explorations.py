@@ -7,10 +7,11 @@ import matplotlib.pyplot as plt
 
 import rps_beliefs
 
-from rps_beliefs.analysis import classify_switches, streak_lengths, switch_probs, switch_probs_streak
+from rps_beliefs.analysis import classify_switches, load_trials, streak_lengths, switch_probs, switch_probs_streak
 from rps_beliefs.bots import simulate_bot
 from rps_beliefs.fitting import fit_model
 from rps_beliefs.models import choice_probs, ideal_choices, play_vs_markov, simulate_player, update_belief
+from rps_beliefs.study import BLOCK_INFO, BLOCK_ORDER, load_bot_lists
 
 np.set_printoptions(precision=3, suppress=True)
 
@@ -302,3 +303,45 @@ for name, seed in [("X", seed_x), ("Y", seed_y)]:
     bot_lists[name] = {"seed": int(seed), "fav": fav.tolist(), "moves": bot_moves.tolist()}
 with open(Path(rps_beliefs.__file__).parent / "bot_lists.json", "w") as f:
     json.dump(bot_lists, f)
+
+# %% Read exported trials (run simulate_participants and export_csv in web/ first)
+export_path = Path(rps_beliefs.__file__).parents[2] / "localdata" / "export" / "trials.csv"
+data = load_trials(export_path)
+print(sorted(data))
+
+# %% Check export against simulation
+# same settings as web/study/management/commands/simulate_participants.py: code, i, variant, h_obs, kappa, beta
+sims = [("P01", 1, 1, 0.1, 0.5, 3), ("P02", 2, 2, 0.3, -0.5, 3)]
+q = 0.8
+lists = load_bot_lists()
+for code, i, variant, h_obs, kappa, beta in sims:
+    order = BLOCK_ORDER[variant]
+    for pos in range(1, 4):
+        block = order[pos - 1]
+        rng = np.random.default_rng([i, pos])
+        list_name = BLOCK_INFO[block][1]
+        if list_name is None:
+            choices, bot_moves, _ = play_vs_markov(150, h_obs=h_obs, beta=beta, kappa=kappa, q=q, rng=rng)
+        else:
+            bot_moves = np.array(lists[list_name]["moves"])
+            choices = simulate_player(150, bot_moves, h_obs=h_obs, kappa=kappa, beta=beta, q=q, rng=rng)
+        exported_choices, exported_bot_moves = data[(code, block)]
+        same = np.array_equal(choices, exported_choices) and np.array_equal(bot_moves, exported_bot_moves)
+        print(code, block, same)
+
+# %% Run analysis on export
+h_grid = np.linspace(0.01, 0.4, 10)
+beta_grid = np.linspace(0.5, 10, 10)
+kappa_grid = np.linspace(-1.5, 2, 8)
+for key in sorted(data):
+    code, block = key
+    choices, bot_moves = data[key]
+    probs = switch_probs(choices, bot_moves)
+    outcomes, streak_len = streak_lengths(choices, bot_moves)
+    h_fit, beta_fit, kappa_fit, _, _, _, _ = fit_model(choices, bot_moves, q, h_grid, beta_grid, kappa_grid)
+    print(f"{code} {block}: switch_probs={probs}, longest streak={max(streak_len)}, "
+          f"fit h={h_fit:.2f} beta={beta_fit:.2f} kappa={kappa_fit:.2f}")
+    if block != "C":   # classify_switches only for the list blocks
+        recs = ideal_choices(bot_moves, 0.10, q)
+        idx, category = classify_switches(choices, recs, 2)
+        print("    switches per category 0-5:", np.bincount(category, minlength=6))
