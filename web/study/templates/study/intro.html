@@ -3,7 +3,24 @@
   <h1>Teil {{ pos }}</h1>
   <p>Du spielst jetzt gegen {% if pos > 1 %}einen neuen Gegner, {% endif %}{% if label == "Mensch" %}einen Menschen{% else %}{{ label }}{% endif %}.</p>
   <p>Versuche, so oft wie möglich zu gewinnen.</p>
-  <form action="{% url 'play' %}">
-    <button type="submit">Weiter</button>
-  </form>
+  {% if label == "Mensch" %}
+    <!-- only for the human opponent: wait 22 s, then go to the game page (start button there) -->
+    <style>
+      .waiting { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
+      .spinner { width: 32px; height: 32px; border: 4px solid #ccc; border-top-color: #333; border-radius: 50%;
+                 animation: spin 1s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+    <div class="waiting">
+      <div class="spinner"></div>
+      <span>Dein Gegner macht sich bereit, bitte kurz warten.</span>
+    </div>
+    <script>
+      setTimeout(() => { window.location.href = "{% url 'play' %}"; }, 22000);
+    </script>
+  {% else %}
+    <form action="{% url 'play' %}">
+      <button type="submit">Weiter</button>
+    </form>
+  {% endif %}
 {% endblock %}
