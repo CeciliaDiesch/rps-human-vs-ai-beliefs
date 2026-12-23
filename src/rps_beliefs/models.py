@@ -67,6 +67,56 @@ def ideal_choices(bot_moves: np.ndarray, h: float, q: float) -> np.ndarray:
     return ideal
 
 
+def predict_capped(b: np.ndarray, h: float, max_run: int) -> np.ndarray:
+    """Predict the belief for the next round under the rule with a maximum phase length.
+
+    b has shape (3, max_run): row = favorite gesture, column = phase age r - 1. The favorite stays with
+    probability 1 - h (age + 1) or switches to each other gesture with s_r / 2 (age 1), where s_r = h
+    for r < max_run and s_r = 1 at r = max_run. Returns the predicted belief with shape (3, max_run).
+    """
+    s = np.full(max_run, h)  # switch probability per age
+    s[max_run - 1] = 1       # forced switch at the last age
+    new = np.zeros((3, max_run))
+    for g in range(3):
+        for r in range(max_run - 1):
+            new[g, r + 1] = b[g, r] * (1 - h)
+        for other in range(3):
+            if other != g:
+                new[g, 0] += np.sum(b[other] * s) / 2
+    return new
+
+
+def update_belief_capped(b: np.ndarray, bot_move: int, h: float, q: float, max_run: int) -> np.ndarray:
+    """Bayesian update of the belief about (favorite, phase age) after one bot gesture.
+
+    b has shape (3, max_run) as in predict_capped. The prediction is multiplied by the likelihood q for
+    the row of bot_move and (1 - q) / 2 for the other rows, then normalized. Returns the new belief with
+    shape (3, max_run).
+    """
+    pred = predict_capped(b, h, max_run)
+    like = np.full((3, max_run), (1 - q) / 2)
+    like[bot_move, :] = q
+    b_new = pred * like
+    return b_new / np.sum(b_new)
+
+
+def ideal_choices_capped(bot_moves: np.ndarray, h: float, q: float, max_run: int) -> np.ndarray:
+    """Return the ideal choice per round for an observer who knows the rule with a maximum phase length.
+
+    bot_moves has shape (n,). Returns the ideal choices with shape (n,).
+    """
+    b = np.zeros((3, max_run))
+    b[:, max_run - 1] = 1/3  # all at the last age: the prediction for round 0 is uniform at age 1
+    ideal = np.zeros(len(bot_moves), dtype=int)
+    for t in range(len(bot_moves)):
+        pred = predict_capped(b, h, max_run)
+        p_fav = pred.sum(axis=1)  # probability of each favorite, summed over ages
+        probs = choice_probs(p_fav, 0, 1, 0, 0, q)  # h = 0: prediction is already done
+        ideal[t] = np.argmax(probs)
+        b = update_belief_capped(b, bot_moves[t], h, q, max_run)
+    return ideal
+
+
 def play_vs_markov(n: int, h_obs: float, beta: float, kappa: float, q: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Simulate a person playing against the bot that uses last gesture and last outcome.
 
