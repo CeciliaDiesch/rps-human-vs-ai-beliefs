@@ -395,7 +395,7 @@ for code, i, variant, h_obs, kappa, beta in sims:
         print(code, block, same)
 
 # %% Run analysis on export
-h_grid = np.linspace(0.01, 0.4, 10)
+h_grid = np.linspace(0.05, 0.5, 10)      # same grid as the recovery test, contains 0.25 and 0.30
 beta_grid = np.linspace(0.5, 10, 10)
 kappa_grid = np.linspace(-1.5, 2, 8)
 for key in sorted(data):
