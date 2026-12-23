@@ -9,7 +9,7 @@ def test_next_participant():
 
 def test_load_bot_lists():
     lists = load_bot_lists()
-    assert lists["X"]["seed"] == 6080
+    assert lists["X"]["seed"] == 186
     assert len(lists["Y"]["moves"]) == 150
 
 

@@ -10,7 +10,7 @@ import rps_beliefs
 from rps_beliefs.analysis import classify_switches, load_trials, streak_lengths, switch_probs, switch_probs_streak
 from rps_beliefs.bots import simulate_bot
 from rps_beliefs.fitting import fit_model
-from rps_beliefs.models import choice_probs, ideal_choices, play_vs_markov, simulate_player, update_belief
+from rps_beliefs.models import choice_probs, ideal_choices, ideal_choices_capped, play_vs_markov, simulate_player, update_belief
 from rps_beliefs.study import BLOCK_INFO, BLOCK_ORDER, load_bot_lists
 
 np.set_printoptions(precision=3, suppress=True)
@@ -266,40 +266,57 @@ fig.tight_layout()
 plt.show()
 
 
-# %% Choose lists X and Y for the web app
-n, h, q = 150, 0.10, 0.8
+# %% Choose lists X and Y for the web app (rule with maximum phase length, 23.12.)
+# runs several minutes; overwrites bot_lists.json
+n, h, q, max_run = 150, 0.20, 0.8, 7
 n_seeds = 10000
+start = 30   # first rounds checked for an even start
 wins = np.zeros(n_seeds, dtype=int)
 n_switches = np.zeros(n_seeds, dtype=int)
 fav_shares = np.zeros((n_seeds, 3))
+longest_moves = np.zeros(n_seeds, dtype=int)
+longest_start = np.zeros(n_seeds, dtype=int)
+max_share_start = np.zeros(n_seeds)
 for seed in range(n_seeds):
-    fav, bot_moves = simulate_bot(n, h, np.random.default_rng(seed), q)
-    choices = ideal_choices(bot_moves, h, q)
+    fav, bot_moves = simulate_bot(n, h, np.random.default_rng(seed), q, max_run=max_run)
+    choices = ideal_choices_capped(bot_moves, h, q, max_run)
     wins[seed] = np.sum(bot_moves == (choices + 1) % 3)
     n_switches[seed] = np.sum(fav[1:] != fav[:-1])
     fav_shares[seed] = np.bincount(fav, minlength=3) / n
+    run = 1   # length of the current run of equal bot moves
+    for t in range(1, n):
+        if bot_moves[t] == bot_moves[t - 1]:
+            run += 1
+        else:
+            run = 1
+        longest_moves[seed] = max(longest_moves[seed], run)
+        if t < start:
+            longest_start[seed] = max(longest_start[seed], run)
+    max_share_start[seed] = np.bincount(bot_moves[:start], minlength=3).max() / start
 
-# win rate near 0.63, each favorite about 1/3 of the rounds, 15 switches (expected: 149 * 0.10)
-ok = (np.abs(wins / n - 0.63) <= 0.01) & np.all(np.abs(fav_shares - 1/3) <= 0.05, axis=1) & (n_switches == 15)
+# win rate near the median 0.53, switches near the median 37 (effective rate about 0.25),
+# each favorite about 1/3 of the rounds, at most max_run equal bot moves in a row
+ok = ((np.abs(wins / n - 0.53) <= 0.01) & (np.abs(n_switches - 37) <= 1)
+      & np.all(np.abs(fav_shares - 1/3) <= 0.05, axis=1) & (longest_moves <= max_run))
 candidates = np.flatnonzero(ok)
 spread = np.sum((fav_shares - 1/3) ** 2, axis=1)   # how far the favorite shares are from 1/3
 
-# per number of wins the two most even lists, then the pair with the smaller total spread
-best = None
-for w in np.unique(wins[candidates]):
-    group = candidates[wins[candidates] == w]
-    pair = group[np.argsort(spread[group])[:2]]
-    if len(pair) == 2 and (best is None or spread[pair].sum() < spread[best].sum()):
-        best = pair
-seed_x, seed_y = np.random.default_rng(0).permutation(best)   # X or Y by lot
+for seed in candidates[np.lexsort((spread[candidates], n_switches[candidates], wins[candidates]))]:
+    print(f"{seed=}, wins={wins[seed]}, switches={n_switches[seed]}, spread={spread[seed]:.5f}, "
+          f"longest run first {start}={longest_start[seed]}, max share first {start}={max_share_start[seed]:.2f}")
 
-for seed in candidates:
-    print(f"{seed=}, wins={wins[seed]}, switches={n_switches[seed]}, shares={fav_shares[seed]}, spread={spread[seed]:.5f}")
+# Chosen after test play (23.12.), X and Y with the same wins (79) and switches (36):
+# - the most even pair overall (1019, 8654) was rejected: in 8654 many phases end exactly at max_run early on
+# - the most even pair with 79 wins and 36 switches (186, 7566): 186 felt good as X; 7566 was rejected
+#   because it starts with too many equal moves (6 rock in a row, max share 0.57 in the first 30 rounds)
+# - Y = the most even remaining list in that group with at most 4 equal moves in a row and a max share
+#   of at most 0.47 (the value of 186) in the first 30 rounds
+seed_x, seed_y = 186, 3230
 print(f"{seed_x=}, {seed_y=}")
 
 bot_lists = {}
 for name, seed in [("X", seed_x), ("Y", seed_y)]:
-    fav, bot_moves = simulate_bot(n, h, np.random.default_rng(seed), q)
+    fav, bot_moves = simulate_bot(n, h, np.random.default_rng(seed), q, max_run=max_run)
     bot_lists[name] = {"seed": int(seed), "fav": fav.tolist(), "moves": bot_moves.tolist()}
 with open(Path(rps_beliefs.__file__).parent / "bot_lists.json", "w") as f:
     json.dump(bot_lists, f)
@@ -342,6 +359,6 @@ for key in sorted(data):
     print(f"{code} {block}: switch_probs={probs}, longest streak={max(streak_len)}, "
           f"fit h={h_fit:.2f} beta={beta_fit:.2f} kappa={kappa_fit:.2f}")
     if block != "C":   # classify_switches only for the list blocks
-        recs = ideal_choices(bot_moves, 0.10, q)
+        recs = ideal_choices_capped(bot_moves, 0.20, q, 7)
         idx, category = classify_switches(choices, recs, 2)
         print("    switches per category 0-5:", np.bincount(category, minlength=6))
