@@ -2,15 +2,15 @@
 
 A small pilot project on **what makes people switch strategy** in a changing environment, and whether this depends on **who they believe their opponent is**.
 
-Participants play rock-paper-scissors against an opponent with a hidden favorite gesture that changes at random times. A Bayesian observer model serves as the normative reference, and a softmax choice model will be fitted to the participants' choices.
+Participants play rock-paper-scissors against an opponent with a hidden favorite gesture that changes at random times, but never lasts longer than 7 rounds. A Bayesian observer model serves as the normative reference, and a softmax choice model will be fitted to the participants' choices.
 
-**Status:** simulation, model, fitting, switch analysis and the learning bot are implemented and tested in part. The web app (Django) is in progress: the full session (consent, three blocks with notes, questionnaires, debriefing) runs locally; data export is still missing. No participant data have been collected yet.
+**Status:** simulation, model, fitting, switch analysis and the learning bot are implemented and tested in part. The web app (Django) runs locally with the full session (consent, three blocks with notes, questionnaires, debriefing) and CSV export, tested with simulated participants; hosting is still open. No participant data have been collected yet.
 
 ## Experimental design (planned)
 
 | Block | Opponent announced as | Actual opponent |
 |---|---|---|
-| A | Human | Pre-generated sequence (hidden favorite gesture, hazard rate *h*) |
+| A | Human | Pre-generated sequence (hidden favorite gesture, hazard rate *h*, maximum phase length) |
 | B | AI 1 | Different pre-generated sequence with identical statistics |
 | C | AI 2 | Learning bot that counters the participant's own patterns |
 
@@ -24,11 +24,23 @@ The experiment is conducted in German.
 
 ## Model
 
-**Opponent (blocks A and B).** In each round, the opponent plays its favorite gesture with probability *q* and each of the other two gestures with probability (1 − *q*)/2. Between rounds, the favorite gesture switches to one of the other two with hazard rate *h*.
+**Opponent (blocks A and B).** In each round, the opponent plays its favorite gesture with probability *q* = 0.8 and each of the other two gestures with probability (1 − *q*)/2. Between rounds, the favorite gesture switches to one of the other two (each with probability 1/2) with hazard rate *h* = 0.20. After *R* = 7 rounds of the same favorite, the switch is forced. A phase lasts 3.9 rounds on average, which gives an effective switch rate of about 0.25.
+
+The maximum phase length was added after test play: with a constant *h* = 0.10, phases of up to 27 rounds occurred, which felt boring, easy to see through and implausible for a human opponent.
 
 **Learning bot (block C).** The bot counts how often the participant played each gesture after a given combination of their last gesture and last outcome (win, loss, draw). It predicts the most frequent next gesture (ties broken at random) and plays the gesture that beats it.
 
-**Bayesian observer.** The belief *b* over the three possible favorite gestures is updated after each round in two steps:
+**Ideal observer (knows the rule).** The normative reference tracks the favorite gesture *g* together with its phase age *r* = 1, …, *R*. The belief is a 3 × *R* array. Before each round it is propagated with
+
+```math
+P\big((g, r+1) \mid (g, r)\big) = 1 - h \quad (r < R), \qquad
+P\big((g', 1) \mid (g, r)\big) = \frac{s_r}{2} \quad (g' \neq g), \qquad
+s_r = \begin{cases} h & r < R \\ 1 & r = R \end{cases}
+```
+
+and then multiplied by the likelihood of the observed gesture (as in Step 2 below) and normalized. In round 0 the favorite is uniform with age 1. The ideal choice is the gesture with the highest expected value under the predicted favorite. This observer defines the reference for the switch classification.
+
+**Person model (Bayesian observer with constant *h*).** Participants are not told the rule, so the model fitted to their choices assumes a constant hazard rate *h* without a maximum. The belief *b* over the three possible favorite gestures is updated after each round in two steps:
 
 **Step 1, prediction** (the favorite gesture may have switched):
 
@@ -55,7 +67,9 @@ In log-odds, this update behaves approximately like a leaky evidence accumulator
 P(c) \propto \exp\big(\beta\,\mathrm{EV}_c + \kappa\,[c = c_{t-1}]\big)
 ```
 
-**Fitting.** The parameters (*h*, β, κ) are estimated by maximum likelihood on a grid, with *q* fixed to its true value. Parameter recovery on simulated players checks which parameters can be identified with the planned number of rounds.
+**Fitting.** The parameters (*h*, β, κ) are estimated by maximum likelihood on a grid, with *q* fixed to its true value. Parameter recovery on simulated players checks which parameters can be identified with the planned number of rounds. A participant's estimated *h* is compared with the range 0.25–0.30, where an observer with constant *h* predicts the opponent best (see [Preliminary simulation results](#preliminary-simulation-results)).
+
+**Opponent sequences X and Y.** Both sequences are generated once from fixed seeds and are the same for all participants (X always as "AI 1", Y always as "human"). From 10,000 simulated sequences of 150 rounds, candidates had to meet these criteria: win rate of the ideal observer 0.53 ± 0.01 (the median), 36–38 switches of the favorite (median 37), each favorite in 1/3 ± 0.05 of the rounds, and at most 7 equal played gestures in a row. X and Y were required to have the same number of wins and switches. The final pair (seeds 186 and 3230; 79 wins and 36 switches each) was chosen after test play: the most even pair was rejected because many phases ended exactly at the maximum early on, and a first choice for Y was rejected because it started with too many equal gestures. Y was then required to have at most 4 equal gestures in a row and a most frequent gesture of at most 47 % in the first 30 rounds.
 
 ## Code
 
@@ -63,7 +77,7 @@ The functions live in `src/rps_beliefs/`. `explorations/explorations.py` is orga
 
 | Module | Function | Purpose |
 |---|---|---|
-| `bots` | `simulate_bot` | Generates the opponent's favorite gestures and played gestures |
+| `bots` | `simulate_bot` | Generates the opponent's favorite gestures and played gestures, optionally with a maximum phase length |
 | `bots` | `outcome` | Result of one round from the participant's view |
 | `bots` | `markov_bot_move` | Learning bot's move: counters the participant's most frequent next gesture |
 | `bots` | `markov_learn` | Updates the learning bot's count table with the participant's choice |
@@ -71,7 +85,10 @@ The functions live in `src/rps_beliefs/`. `explorations/explorations.py` is orga
 | `models` | `update_belief` | Bayesian belief update over the favorite gesture |
 | `models` | `choice_probs` | Softmax choice probabilities with β and κ |
 | `models` | `simulate_player` | Simulates a player's choices against a given opponent sequence |
-| `models` | `ideal_choices` | Ideal choice per round: the gesture with the highest expected value |
+| `models` | `ideal_choices` | Ideal choice per round for an observer with constant *h* |
+| `models` | `predict_capped` | Prediction step of the ideal observer that knows the maximum phase length |
+| `models` | `update_belief_capped` | Belief update over (favorite, phase age) |
+| `models` | `ideal_choices_capped` | Ideal choice per round for the observer that knows the rule |
 | `models` | `play_vs_markov` | Simulates a player against the learning bot |
 | `fitting` | `log_likelihood` | Log-likelihood of a sequence of choices given (*h*, β, κ) |
 | `fitting` | `fit_model` | Grid search for the maximum-likelihood parameters |
@@ -96,15 +113,18 @@ uv run pytest
 
 ## Preliminary simulation results
 
-- With *q* = 0.8 and *h* = 0.10, an ideal Bayesian player wins about 63 % of rounds. These values were chosen as a medium difficulty.
-- With 150 rounds per block, β and κ are recovered well and *h* moderately well.
-- The ideal player never switches after a win, and switches after about 70 % of losses and about 40 % of draws.
+- With *q* = 0.8, *h* = 0.20 and a maximum phase length of 7, the ideal observer wins about 54 % of rounds (median 0.53, 5th–95th percentile 0.46–0.61; 10,000 sequences). A sequence has about 37.5 switches of the favorite (5th–95th percentile 32–44).
+- An observer with constant *h* predicts the opponent's gestures best at *h* = 0.25–0.30 (mean log-likelihood per gesture −1.006 at 0.25 and −1.005 at 0.30, maximum on a grid with step 0.05), not at the parameter 0.20. From *h* = 0.30 on, its ideal choice is always the counter to the opponent's last gesture, which wins about as often as the observer that knows the rule.
+- Parameter recovery (20 simulated players, true *h* 0.10–0.40, 150 rounds against sequences with the maximum): correlation of true and estimated values 0.73 for *h*, 0.76 for β and 0.80 for κ.
+- With the earlier rule (*h* = 0.10, no maximum), the ideal player never switched after a win, and switched after about 70 % of losses and about 40 % of draws.
 - Against a simulated Bayesian player, the learning bot wins about 52 % of rounds (player: about 24 %).
 
 ## Limitations
 
 - This is an informal pilot with a few participants. It can show tendencies and individual profiles, not reliable group differences.
-- A and B differ not only in the announced identity but also in the opponent images and in the pre-generated sequence (chosen so that an ideal player wins equally often against both).
+- A and B differ not only in the announced identity but also in the opponent images and in the pre-generated sequence (chosen so that an ideal player wins equally often against both). In addition, only before the "human" opponent a waiting indicator is shown ("Dein Gegner macht sich bereit, bitte kurz warten.", 22 s) to make the announcement more plausible.
+- The sequences X and Y were finally chosen after test play by the author, partly by subjective impression of the first rounds.
+- Participants do not know that phases last at most 7 rounds. The fitted person model assumes a constant *h*, so it is misspecified for a participant who learns the maximum; its estimated *h* is therefore compared with a range (0.25–0.30), not with the parameter 0.20.
 - B and C differ not only in the opponent's policy but also in the label ("AI 1" vs. "AI 2"). C always comes last, so practice or fatigue effects cannot be separated from the change of opponent.
 - With 150 rounds, the hazard rate *h* that a participant assumes can only be estimated moderately well, partly because *h* and β can compensate for each other.
 - The switch classification relative to the ideal observer only applies to blocks A and B, since the learning bot in C has no fixed *h*.
@@ -113,7 +133,7 @@ uv run pytest
 
 ## Next steps
 
-- Finish the web app (data export, local test with simulated data, hosting)
+- Put the web app online (hosting)
 - Run a pilot with a few participants
 - Compare the Bayesian model with alternatives (win-stay/lose-shift, Q-learning, a "reactive opponent" model, a Markov player), per block (planned after the pilot)
 
