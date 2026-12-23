@@ -1,6 +1,18 @@
 import numpy as np
 
-from rps_beliefs.bots import markov_bot_move, markov_learn, outcome, markov_table
+from rps_beliefs.bots import markov_bot_move, markov_learn, outcome, markov_table, simulate_bot
+
+
+def test_simulate_bot_max_run():
+    # h = 0: the favorite never changes by chance, only when forced after max_run = 3 rounds
+    fav, moves = simulate_bot(7, 0.0, np.random.default_rng(0), 0.8, max_run=3)
+    assert fav[0] == fav[1] == fav[2]
+    assert fav[3] != fav[2]           # forced change after 3 rounds
+    assert fav[3] == fav[4] == fav[5]
+    assert fav[6] != fav[5]           # forced change again
+    # without max_run (old behavior) the favorite stays the same
+    fav, moves = simulate_bot(7, 0.0, np.random.default_rng(0), 0.8)
+    assert len(set(fav)) == 1
 
 
 def test_outcome():

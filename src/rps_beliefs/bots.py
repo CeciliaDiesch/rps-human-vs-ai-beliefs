@@ -1,10 +1,12 @@
 import numpy as np
 
 
-def simulate_bot(n: int, h: float, rng: np.random.Generator, q: float) -> tuple[np.ndarray, np.ndarray]:
+def simulate_bot(n: int, h: float, rng: np.random.Generator, q: float, max_run: int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Simulate n rounds of the list bot in rock-paper-scissors.
 
     The favorite gesture changes with probability h per round and is played with probability q.
+    If max_run is given, the favorite is forced to change after max_run rounds; with None the
+    random draws are the same as before, so old seeds give the same lists.
     Returns the favorite gestures and the played gestures (0/1/2), each with shape (n,).
     """
 
@@ -13,11 +15,15 @@ def simulate_bot(n: int, h: float, rng: np.random.Generator, q: float) -> tuple[
     fav[0] = rng.integers(0, 3)
     n_array_fav_true_q = rng.random(n) < q
 
+    run = 1  # rounds the current favorite has lasted so far
     for t in range(1, n):
-        if rng.random() < h:
+        forced = max_run is not None and run == max_run
+        if forced or rng.random() < h:
             fav[t] = (fav[t-1] + rng.integers(1, 3)) % 3
+            run = 1
         else:
             fav[t] = fav[t-1]
+            run += 1
 
     for t in range(n):
         if n_array_fav_true_q[t]:
