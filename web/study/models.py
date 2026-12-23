@@ -91,7 +91,8 @@ class BlockQuestionnaire(models.Model):
         return f"{self.participant.code} block {self.block}"
 
 
-class FavoriteQuestionnaire(models.Model):
+class FavoriteQuestionnaire(models.
+                            Model):
     """Answers about the opponent's favorite gesture in one block, asked after all block questionnaires.
 
     favorite is "yes", "no" or "dont_know"; favorite_switches is the estimated number of switches and empty unless favorite is "yes".
@@ -99,7 +100,7 @@ class FavoriteQuestionnaire(models.Model):
     participant = models.ForeignKey(Participant, on_delete=models.CASCADE)
     block = models.CharField(max_length=1, choices=BLOCKS)
     favorite = models.CharField(max_length=10, choices=[("yes", "ja"), ("no", "nein"), ("dont_know", "weiß nicht")])
-    favorite_switches = models.CharField(max_length=10, choices=[("never", "nie"), ("1-2", "1–2-mal"), ("3-5", "3–5-mal"), ("6-10", "6–10-mal"), ("11-20", "11–20-mal"), ("20+", "mehr als 20-mal")], blank=True)
+    favorite_switches = models.CharField(max_length=10, choices=[("never", "nie"), ("1-5", "1–5-mal"), ("6-15", "6–15-mal"), ("16-30", "16–30-mal"), ("31-50", "31–50-mal"), ("50+", "mehr als 50-mal")], blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["participant", "block"], name="unique_favorite_questionnaire")]
