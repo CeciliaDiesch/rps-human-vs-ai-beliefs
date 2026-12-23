@@ -114,20 +114,21 @@ choices = np.array([0, 2, 2, 2])
 bot_moves = np.array([2, 1, 1, 0])
 print(f"{switch_probs(choices, bot_moves)=}")   # expected: [nan, 0.333, nan]
 
-# %% 20 simulated players for the recovery test
-h = 0.10    # probability that the bot's favorite gesture changes
+# %% 20 simulated players for the recovery test (bot with maximum phase length, 23.12.)
+h = 0.20    # probability that the bot's favorite gesture changes
+max_run = 7 # forced change after max_run rounds of the same favorite
 n = 150
 q = 0.8
 rng = np.random.default_rng(1)
-h_grid = np.linspace(0.01, 0.4, 10)      # 10 values from 0.01 to 0.4
+h_grid = np.linspace(0.05, 0.5, 10)      # 10 values from 0.05 to 0.5, step 0.05
 beta_grid = np.linspace(0.5, 10, 10)
 kappa_grid = np.linspace(-1.5, 2, 8)
 true_vals = np.zeros((20, 3))    # true h, β, κ per person
 fit_vals = np.zeros((20, 3))     # estimated h, β, κ
 
 for player in range(20):
-    fav, bot_moves = simulate_bot(n, h, rng, q)
-    h_obs = rng.uniform(0.05, 0.3)
+    fav, bot_moves = simulate_bot(n, h, rng, q, max_run=max_run)
+    h_obs = rng.uniform(0.10, 0.40)   # well inside the h grid, no outliers at the grid edge
     beta = rng.uniform(1, 8)
     kappa = rng.uniform(-1, 1)
     choices = simulate_player(n, bot_moves, h_obs, kappa, beta, q, rng)
@@ -135,6 +136,11 @@ for player in range(20):
     true_vals[player] = [h_obs, beta, kappa]
     fit_vals[player] = [h_fit, beta_fit, kappa_fit]
     print(f"max_ll_combination for player(h_true ={h_obs}, beta_true={beta},kappa_true={kappa}): h={h_fit}, beta={beta_fit}, kappa={kappa_fit}")
+
+for p, name in enumerate(["h", "β", "κ"]):
+    r = np.corrcoef(true_vals[:, p], fit_vals[:, p])[0, 1]
+    mean_abs = np.mean(np.abs(fit_vals[:, p] - true_vals[:, p]))
+    print(f"{name}: correlation true/estimated = {r:.2f}, mean absolute error = {mean_abs:.3f}")
 
 # %% Recovery plot
 fig, axes = plt.subplots(1, 3, figsize=(12, 4))
@@ -147,6 +153,48 @@ for p in range(3):
     ax.plot([lo, hi], [lo, hi], "--", color="gray")              # diagonal: estimated = true
     ax.set_xlabel(f"true {names[p]}")
     ax.set_ylabel(f"estimated {names[p]}")
+fig.tight_layout()
+plt.show()
+
+# %% Which constant h fits the bot with maximum phase length?
+# Observer with constant h (update_belief): how well does it predict the next bot gesture,
+# and how often does its ideal choice win? Averaged over many simulated lists.
+h, max_run, n, q = 0.20, 7, 150, 0.8
+n_lists = 500
+h_grid = np.linspace(0.05, 0.5, 10)
+ll_per_round = np.zeros((n_lists, len(h_grid)))   # mean log-likelihood of a bot gesture
+win_rate = np.zeros((n_lists, len(h_grid)))
+rng = np.random.default_rng(2)
+for l in range(n_lists):
+    fav, bot_moves = simulate_bot(n, h, rng, q, max_run=max_run)
+    for i, h_c in enumerate(h_grid):
+        b = np.array([1/3, 1/3, 1/3])
+        ll = 0
+        for t in range(n):
+            b_prime = b * (1 - h_c) + (1 - b) * h_c / 2           # predicted favorite, as in choice_probs
+            p_bot = q * b_prime + (1 - q) / 2 * (1 - b_prime)     # predicted bot gesture
+            ll += np.log(p_bot[bot_moves[t]])
+            b = update_belief(b, bot_moves[t], h_c, q)
+        ll_per_round[l, i] = ll / n
+        choices = ideal_choices(bot_moves, h_c, q)
+        win_rate[l, i] = np.mean(bot_moves == (choices + 1) % 3)
+
+mean_ll = ll_per_round.mean(axis=0)
+mean_win = win_rate.mean(axis=0)
+print("h grid:          ", h_grid)
+print("mean ll / round: ", mean_ll)
+print("mean win rate:   ", mean_win)
+print(f"best h by log-likelihood: {h_grid[np.argmax(mean_ll)]:.2f}, best h by win rate: {h_grid[np.argmax(mean_win)]:.2f}")
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+for ax, values, label in [(axes[0], mean_ll, "mean log-likelihood per bot gesture"), (axes[1], mean_win, "mean win rate of ideal choice")]:
+    ax.plot(h_grid, values, "o-", color="black")
+    ax.axvline(0.20, color="gray", linestyle="--", label="h = 0.20 (bot parameter)")
+    ax.axvline(0.25, color="gray", linestyle=":", label="0.25 (effective rate)")
+    ax.set_xlabel("constant h of the observer")
+    ax.set_ylabel(label)
+    ax.legend()
+fig.suptitle(f"Bot with h = {h}, max_run = {max_run}, {n_lists} lists of {n} rounds")
 fig.tight_layout()
 plt.show()
 
