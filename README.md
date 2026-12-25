@@ -4,7 +4,7 @@ A small pilot project on **what makes people switch strategy** in a changing env
 
 Participants play rock-paper-scissors against an opponent with a hidden favorite gesture that changes at random times, but never lasts longer than 7 rounds. A Bayesian observer model serves as the normative reference, and a softmax choice model will be fitted to the participants' choices.
 
-**Status:** simulation, model, fitting, switch analysis and the learning bot are implemented and tested in part. The web app (Django) runs locally with the full session (consent, three blocks with notes, questionnaires, debriefing) and CSV export, tested with simulated participants; hosting is still open. No participant data have been collected yet.
+**Status:** simulation, model, fitting, switch analysis and the learning bot are implemented and tested in part. The web app (Django) runs locally with the full session (consent, three blocks with notes, questionnaires, debriefing) and CSV export, tested with simulated participants; hosting is still open. The evaluation (profiles per participant, model comparison, block comparisons) is complete and tested on simulated participants. No participant data have been collected yet.
 
 ## Experimental design (planned)
 
@@ -21,6 +21,12 @@ The blocks are designed so that A → B mainly changes the believed identity of 
 Block A involves deception: the participant is told they play against a human. All participants give consent at the start and are debriefed at the end of the session.
 
 The experiment is conducted in German.
+
+## Main hypothesis
+
+People switch more often after a win when they believe they play against an AI (B) than when they believe they play against a human (A), because against an AI they may feel "studied" and try not to be figured out. Main measure: P(switch | win) in B minus A, per participant. Counter-hypothesis: people attribute intentions to a human rather than to an AI, and therefore switch more often against a human as a precaution.
+
+An earlier hypothesis (switching more often than the ideal observer after losses) was dropped: with the sequences X and Y, the ideal observer itself switches after 96–97 % of losses.
 
 ## Model
 
@@ -69,6 +75,20 @@ P(c) \propto \exp\big(\beta\,\mathrm{EV}_c + \kappa\,[c = c_{t-1}]\big)
 
 **Fitting.** The parameters (*h*, β, κ) are estimated by maximum likelihood on a grid, with *q* fixed to its true value. Parameter recovery on simulated players checks which parameters can be identified with the planned number of rounds. A participant's estimated *h* is compared with the range 0.25–0.30, where an observer with constant *h* predicts the opponent best (see [Preliminary simulation results](#preliminary-simulation-results)).
 
+**Model comparison.** All models except win-stay/lose-shift use the same softmax with β and κ; they differ only in how the expected value of each gesture is formed. Models are compared per participant and block by BIC = *k* ln(*n*) − 2 LL (*k* free parameters, *n* = 150 rounds, LL the log-likelihood of the best parameters on a grid; smaller is better). Differences below about 2 are not interpreted.
+
+| Model | Idea | Free parameters |
+|---|---|---|
+| Random | guesses in every round | 0 |
+| Bayes | constant *h* (person model above) | *h*, β, κ |
+| Bayes with maximum | knows *h* = 0.20 and the maximum of 7 rounds (only A and B) | β, κ |
+| Win-stay/lose-shift | switch probability depends on the last outcome, target gesture 50/50 | 3 probabilities |
+| Q-learning | learns the value of its own gestures (win 1, draw 0, loss −1), start 0 | α, β, κ |
+| Reacting opponent | assumes the opponent counters its own last gesture (with *q* = 0.8) | β, κ |
+| Markov player | counts which opponent gesture follows which, start 1 per cell | β, κ |
+
+Win-stay/lose-shift has no κ, because its switch probabilities already contain the tendency to repeat; its best probabilities are the observed switch rates. In round 0, κ has no effect.
+
 **Opponent sequences X and Y.** Both sequences are generated once from fixed seeds and are the same for all participants (X always as "AI 1", Y always as "human"). From 10,000 simulated sequences of 150 rounds, candidates had to meet these criteria: win rate of the ideal observer 0.53 ± 0.01 (the median), 36–38 switches of the favorite (median 37), each favorite in 1/3 ± 0.05 of the rounds, and at most 7 equal played gestures in a row. X and Y were required to have the same number of wins and switches. The final pair (seeds 186 and 3230; 79 wins and 36 switches each) was chosen after test play: the most even pair was rejected because many phases ended exactly at the maximum early on, and a first choice for Y was rejected because it started with too many equal gestures. Y was then required to have at most 4 equal gestures in a row and a most frequent gesture of at most 47 % in the first 30 rounds.
 
 ## Code
@@ -96,6 +116,16 @@ The functions live in `src/rps_beliefs/`. `explorations/explorations.py` is orga
 | `analysis` | `switch_probs` | Switch probability after a win, loss or draw |
 | `analysis` | `streak_lengths` | Outcome and streak length of each round |
 | `analysis` | `switch_probs_streak` | Switch probability and case count by outcome and streak length |
+| `analysis` | `phase_ages` | Age of the opponent's current phase in each round |
+| `analysis` | `switch_probs_age` | Switch probability and case count by the opponent's phase age |
+| `analysis` | `load_trials` | Reads the exported trials into choices and opponent gestures per participant and block |
+| `comparison` | `run_model` | Expected values of a softmax model round by round, for given choices or while simulating |
+| `comparison` | `softmax_log_likelihood` | Log-likelihood of choices under the softmax over given expected values |
+| `comparison` | `fit_softmax_model` | Grid search for one softmax model of the model comparison |
+| `comparison` | `wsls_fit`, `simulate_wsls` | Fits and simulates win-stay/lose-shift |
+| `comparison` | `fit_all_models` | Fits all models to one block and returns log-likelihood, BIC and parameters |
+
+`explorations/evaluation.py` is the evaluation of the exported data (cells, run after `python manage.py export_csv` in `web/`). It writes to `localdata/results/`: a profile table per participant and block with the ideal observer and a random player as comparison (`profiles.csv`, `categories_k.csv`), one figure per participant, a model recovery on simulated players (`model_recovery.csv`), the BIC distances per block (`bic.csv`), the block comparisons B − A and C − B with a chance range (`block_comparison.csv`) and the table for the main hypothesis (`h3.csv`).
 
 Further cells simulate players, plot beliefs and log-odds, compare the observer with a simple leaky accumulator, compute win rates of an ideal player, and run parameter recovery. The cells are working notes from development, not a finished analysis pipeline.
 
@@ -116,13 +146,16 @@ uv run pytest
 - With *q* = 0.8, *h* = 0.20 and a maximum phase length of 7, the ideal observer wins about 54 % of rounds (median 0.53, 5th–95th percentile 0.46–0.61; 10,000 sequences). A sequence has about 37.5 switches of the favorite (5th–95th percentile 32–44).
 - An observer with constant *h* predicts the opponent's gestures best at *h* = 0.25–0.30 (mean log-likelihood per gesture −1.006 at 0.25 and −1.005 at 0.30, maximum on a grid with step 0.05), not at the parameter 0.20. From *h* = 0.30 on, its ideal choice is always the counter to the opponent's last gesture, which wins about as often as the observer that knows the rule.
 - Parameter recovery (20 simulated players, true *h* 0.10–0.40, 150 rounds against sequences with the maximum): correlation of true and estimated values 0.73 for *h*, 0.76 for β and 0.80 for κ.
-- With the earlier rule (*h* = 0.10, no maximum), the ideal player never switched after a win, and switched after about 70 % of losses and about 40 % of draws.
+- With the sequences X and Y, the ideal observer that knows the rule wins 52.7 % of rounds and switches after 5 % of wins, 96–97 % of losses and 70–71 % of draws. With the earlier rule (*h* = 0.10, no maximum), the ideal player never switched after a win, and switched after about 70 % of losses and about 40 % of draws.
+- The ideal observer's recommendation changes 61–63 times per block, so many switches fit it by chance with a window of *k* = 2 rounds: a random player has 26–27 % of its switches "on time" and 32–33 % "without cause". The switch categories are therefore always shown next to a random player and the ideal observer.
+- Model recovery (60 simulated players per model against X and Y, parameters drawn from typical ranges): the generating model had the lowest BIC in 70 % (Bayes), 98 % (Bayes with maximum), 83 % (win-stay/lose-shift), 97 % (Q-learning), 88 % (Markov player) and 100 % (random, reacting opponent) of cases. Bayes with constant *h* was most often mistaken for Bayes with maximum (23 %).
 - Against a simulated Bayesian player, the learning bot wins about 52 % of rounds (player: about 24 %).
 
 ## Limitations
 
 - This is an informal pilot with a few participants. It can show tendencies and individual profiles, not reliable group differences.
 - A and B differ not only in the announced identity but also in the opponent images and in the pre-generated sequence (chosen so that an ideal player wins equally often against both). In addition, only before the "human" opponent a waiting indicator is shown ("Dein Gegner macht sich bereit, bitte kurz warten.", 22 s) to make the announcement more plausible.
+- In the pilot, the author sits in the room with every participant and pretends to play on a phone during the "human" block (part of the deception, resolved in the debriefing). This differs between A and B and would be missing if participants later take part online.
 - The sequences X and Y were finally chosen after test play by the author, partly by subjective impression of the first rounds.
 - Participants do not know that phases last at most 7 rounds. The fitted person model assumes a constant *h*, so it is misspecified for a participant who learns the maximum; its estimated *h* is therefore compared with a range (0.25–0.30), not with the parameter 0.20.
 - B and C differ not only in the opponent's policy but also in the label ("AI 1" vs. "AI 2"). C always comes last, so practice or fatigue effects cannot be separated from the change of opponent.
@@ -135,7 +168,7 @@ uv run pytest
 
 - Put the web app online (hosting)
 - Run a pilot with a few participants
-- Compare the Bayesian model with alternatives (win-stay/lose-shift, Q-learning, a "reactive opponent" model, a Markov player), per block (planned after the pilot)
+- Apply the evaluation and the model comparison to the pilot data
 
 ## Related work
 

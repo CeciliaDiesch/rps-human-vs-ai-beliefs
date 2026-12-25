@@ -106,6 +106,35 @@ def streak_lengths(choices: np.ndarray, bot_moves: np.ndarray) -> tuple[np.ndarr
     return outcomes, streak_len
 
 
+def phase_ages(fav: np.ndarray) -> np.ndarray:
+    """Return the age of the bot's current phase in every round.
+
+    fav holds the bot's favorite gesture per round, shape (n,). The age is 1 in the first round of a
+    favorite and grows by 1 while the favorite stays. Returns the ages with shape (n,).
+    """
+    ages = np.ones(len(fav), dtype=int)
+    for t in range(1, len(fav)):
+        if fav[t] == fav[t - 1]:
+            ages[t] = ages[t - 1] + 1
+    return ages
+
+
+def switch_probs_age(choices: np.ndarray, ages: np.ndarray, max_run: int) -> tuple[np.ndarray, np.ndarray]:
+    """Compute the person's switch probability from round t to t + 1 by the bot's phase age in round t.
+
+    choices and ages have shape (n,); the last round has no next round and is not counted. Returns the
+    probabilities and the case counts, both with shape (max_run,) for ages 1 to max_run; nan where the
+    count is 0.
+    """
+    count = np.zeros(max_run)
+    switch_count = np.zeros(max_run)
+    for t in range(len(choices) - 1):
+        count[ages[t] - 1] += 1
+        if choices[t + 1] != choices[t]:
+            switch_count[ages[t] - 1] += 1
+    return switch_count / count, count
+
+
 def switch_probs_streak(choices: np.ndarray, bot_moves: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute switch probability and case count by outcome and streak length.
 

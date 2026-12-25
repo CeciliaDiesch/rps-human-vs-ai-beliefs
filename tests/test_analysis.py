@@ -1,6 +1,7 @@
 import numpy as np
 
-from rps_beliefs.analysis import load_trials, streak_lengths, switch_probs, switch_probs_streak
+from rps_beliefs.analysis import (load_trials, phase_ages, streak_lengths, switch_probs, switch_probs_age,
+                                  switch_probs_streak)
 
 CHOICES = np.array([0, 0, 0, 2, 1, 0, 0, 0])
 BOT_MOVES = np.array([1, 1, 1, 1, 0, 0, 2, 2])
@@ -28,6 +29,20 @@ def test_switch_probs_nan_for_missing_outcome():
     choices = np.array([0, 2, 2, 2])
     bot_moves = np.array([2, 1, 1, 0])
     np.testing.assert_allclose(switch_probs(choices, bot_moves), [np.nan, 1/3, np.nan], equal_nan=True)
+
+
+def test_phase_ages():
+    fav = np.array([0, 0, 1, 1, 1, 2])
+    np.testing.assert_array_equal(phase_ages(fav), [1, 2, 1, 2, 3, 1])
+
+
+def test_switch_probs_age():
+    choices = np.array([0, 0, 1, 1, 2, 2])
+    ages = np.array([1, 2, 1, 2, 3, 1])
+    probs, count = switch_probs_age(choices, ages, 7)
+    nan = np.nan
+    np.testing.assert_allclose(probs, [0, 1, 0, nan, nan, nan, nan], equal_nan=True)
+    np.testing.assert_allclose(count, [2, 2, 1, 0, 0, 0, 0])
 
 
 def test_load_trials(tmp_path):
